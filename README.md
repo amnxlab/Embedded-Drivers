@@ -1,197 +1,87 @@
-# Embedded Drivers Library
+# Embedded Drivers (STM32F4, bare metal)
 
-A simple, modular collection of drivers for STM32 microcontrollers written in C.  
-Each driver handles one specific task (GPIO, timers, communication, etc.) and works independently.
+Drivers for STM32F4 microcontrollers, written in C at register level from the STM32F4 reference manual. Each peripheral is a self-contained module built on the same layered (MCAL-style) structure, so the drivers read and extend the same way.
 
----
-
-## 📌 What Is This?
-
-This library provides **ready-to-use code modules** that let you control microcontroller features without writing low-level register code yourself.
-
-Instead of:
-```c
-// Complex register manipulation
-GPIOA->MODER |= (1U << 0);
-GPIOA->OTYPER &= ~(1U << 0);
-```
-
-You use:
-```c
-// Simple, clear function
-yourlib_gpio_init(GPIO_A, PIN_0, GPIO_OUTPUT);
-yourlib_gpio_write(GPIO_A, PIN_0, 1);
-```
-
-Each driver is **independent** — you only include what you need in your project.
+**Status:** learning and reference library. As published, the repository does **not build out of the box**: see [Build notes](#build-notes).
 
 ---
 
-## 🎯 Quick Start
+## Module structure
 
-### 1. Understanding the Structure
+Every driver follows the same four-file pattern:
 
-Every driver follows the same pattern:
+| File | Role |
+|---|---|
+| `XXX_interface.h` | Public API and the constants callers pass in |
+| `XXX_config.h` | Compile-time configuration for that peripheral |
+| `XXX_private.h` | Register map and internal definitions |
+| `XXX_program.c` | Implementation |
 
-```
-gpio/
-├─ include/yourlib/gpio.h          ← What you #include
-├─ include/yourlib/gpio_config.h   ← Settings you can change
-├─ src/gpio.c                      ← How it works (don't touch)
-└─ src/private/gpio_private.h      ← Internal details
-```
+Shared types and bit macros (`u8`, `u32`, `SET_BIT`, `GET_BIT`, ...) live in `core_lib/STD_TYPES.h` and `core_lib/BIT_MATH.h`.
 
-### 2. Using a Driver
+## Drivers
 
-```c
-#include "yourlib/gpio.h"
+| Folder | Peripheral or device | Main functions |
+|---|---|---|
+| `rcc` | Reset and clock control | `RCC_voidInitSysClk`, `RCC_voidEnablePeripheralClk`, `RCC_voidDisablePeripheralClk` |
+| `gpio` | General-purpose I/O | `GPIO_voidSetPinMode`, `GPIO_voidSetPinType`, `GPIO_voidSetPinSpeed`, `GPIO_voidSetPinPUPDOption`, `GPIO_voidSetPinValueDirectAccess`, `GPIO_u8GetPinValue`, `GPIO_voidConfigureAlterFun` |
+| `nvic` | Interrupt controller | `NVIC_voidEnablePerInt`, `NVIC_voidSetIntPriority`, `NVIC_voidSetPriorityConfig`, pending-flag control |
+| `exti` | External interrupts | `EXTI_voidSetEXTIpinConfig`, `EXTI_VoidSetSenseControl`, line enable and disable |
+| `systick` | SysTick timer | `STK_voidInit`, `STK_voidSetBusyWait`, single and periodic interval callbacks |
+| `usart` | Serial communication | `USART_voidinti`, `USART_voidTransmit`, `USART_voidReceive` |
+| `scheduler` | Cooperative task scheduler on SysTick | `Scheduler_voidCreatTesk`, `Scheduler_voidSchedulerStart`, `Scheduler_voidSchedulerStop` |
+| `dac` | GPIO-based DAC output | `DAC_voidinti`, `DAC_voidSand` |
+| `ir_sensor` | Infrared receiver | see `IR_interface.h` |
+| `lcd_display` | Character LCD | see `LCD_interface.h` |
+| `seven_segment` | 7-segment display | see `SEG7_interface.h` |
+| `shift_register` | Serial-in shift register | see `STP_interface.h` |
+| `led_matrix` | LED matrix, direct drive | see `LEDM_interface.h` |
+| `led_matrix_shift` | LED matrix through shift registers | see `LEDM_STP_interface.h` |
 
-int main(void) {
-    // Initialize GPIO pin A0 as output
-    yourlib_gpio_init(GPIO_A, PIN_0, GPIO_OUTPUT);
-    
-    // Turn on LED
-    yourlib_gpio_write(GPIO_A, PIN_0, 1);
-    
-    // Turn off LED
-    yourlib_gpio_write(GPIO_A, PIN_0, 0);
-    
-    return 0;
-}
-```
+`port/stm32f4/` holds STM32F4 project configuration files (`stm32f4xx_hal_conf.h`, `stm32f4xx_hal_msp.c`).
 
-That's it! The library handles all the details.
+## Example
 
----
-
-## 🔧 Available Drivers
-
-| Driver | What It Does | Example Use |
-|--------|------------|-------------|
-| **gpio** | Read and write digital pins | LED control, button input |
-| **rcc** | Enable clocks and system speed | Turn on peripherals |
-| **exti** | Respond to pin changes instantly | Button press detection |
-| **nvic** | Manage interrupt priorities | Handle hardware interrupts |
-| **systick** | Generate time delays | Sleep and timing |
-| **usart** | Serial communication (USB, debug) | Print debug messages |
-| **dac** | Create analog voltages | Audio, waveform output |
-| **ir_sensor** | Send/receive infrared signals | Remote controls |
-| **lcd_display** | Character LCD screen | Display text on 16×2 screen |
-| **led_matrix** | Control LED grids directly | Dot-matrix displays |
-| **led_matrix_shift** | Control LEDs via shift registers | Chain multiple displays |
-| **seven_segment** | 7-segment number displays | Digital counters |
-| **shift_register** | Serial-to-parallel conversion | Control many pins with few wires |
-| **scheduler** | Simple task management | Run multiple timers at once |
-| **core_lib** | Shared libraries between some drivers | Common utility & Math functions |
-
----
-
-## 🚀 Getting Started in 5 Minutes
-
-### Step 1: Add the Library to Your Project
-
-**Option A: Git Submodule (Recommended)**
-```bash
-git submodule add https://github.com/void0x11/Embedded-Drivers external/embedded-drivers
-```
-
-**Option B: Copy Drivers Manually**
-Copy the driver folders you need into your project.
-
-### Step 2: Include the Header
+Blink a pin on GPIOA, using only the functions above (GPIOA's clock is bit 0 of the AHB1 enable register on STM32F4):
 
 ```c
-#include "yourlib/gpio.h"
-#include "yourlib/systick.h"
-```
+#include "STD_TYPES.h"
+#include "RCC_Interface.h"
+#include "GPIO_Interface.h"
+#include "STK_interface.h"
 
-### Step 3: Write Your Code
+int main(void)
+{
+    RCC_voidInitSysClk();
+    RCC_voidEnablePeripheralClk(AHB1, 0);            /* GPIOA clock */
 
-```c
-#include "yourlib/gpio.h"
-#include "yourlib/systick.h"
+    GPIO_voidSetPinMode(GPIOA, PIN5, OUTPUT);
+    GPIO_voidSetPinType(GPIOA, PIN5, OUTPUT_PP);
+    GPIO_voidSetPinSpeed(GPIOA, PIN5, OUTPUT_LS);
 
-int main(void) {
-    // Set up pin A0 as an output
-    yourlib_gpio_init(GPIO_A, PIN_0, GPIO_OUTPUT);
-    
-    while (1) {
-        // Turn LED on
-        yourlib_gpio_write(GPIO_A, PIN_0, 1);
-        yourlib_systick_delay_ms(500);  // Wait 500 ms
-        
-        // Turn LED off
-        yourlib_gpio_write(GPIO_A, PIN_0, 0);
-        yourlib_systick_delay_ms(500);
+    STK_voidInit();
+
+    while (1)
+    {
+        GPIO_voidSetPinValueDirectAccess(GPIOA, PIN5, PIN_SET);
+        STK_voidSetBusyWait(1000000);
+        GPIO_voidSetPinValueDirectAccess(GPIOA, PIN5, 0);
+        STK_voidSetBusyWait(1000000);
     }
-    
-    return 0;
 }
 ```
 
-That's a complete blinking LED program!
+This example shows the calling pattern; it has not been compiled against the repository as it stands.
 
----
+## Build notes
 
-## ⚙️ Customizing Drivers
+- The `.c` files include the shared headers as `../include/00-LIB/STD_TYPES.h` and `../include/00-LIB/BIT_MATH.h`, but those files are in `core_lib/`. Either point the includes at `core_lib/` or add `core_lib/` to the compiler's include path.
+- Each driver folder must be on the include path for its `_interface.h`, `_config.h` and `_private.h`.
+- Several `_config.h` files are placeholders; set the values your board needs before use.
 
-Most drivers have a `_config.h` file where you can adjust settings **without changing the driver code**.
+## Related repositories
 
-### Example: GPIO Configuration
+- [4-Bit-DAC-Driver](https://github.com/amnxlab/4-Bit-DAC-Driver): the DAC driver in the same structure, run on a NUCLEO-F411RE.
+- [ArmAssemblyBasics](https://github.com/amnxlab/ArmAssemblyBasics): ARMv7-M assembly notes and labs.
 
-**gpio_config.h:**
-```c
-#define GPIO_DEFAULT_MODE      GPIO_OUTPUT
-#define GPIO_DEBOUNCE_MS       20
-```
-
-This keeps your configuration in one place and makes driver updates easy.
-
----
-
-## ❓ Common Questions
-
-**Q: Do I need all the drivers?**  
-A: No! Include only what you need. The library is modular by design.
-
-**Q: Can I use this for non-STM32 microcontrollers?**  
-A: Yes! The drivers are designed to be portable. Add a new folder under `port/` for your target.
-
-**Q: How do I add my own driver?**  
-A: Create a new folder following the same structure and naming conventions. Check the contributing guidelines below.
-
-**Q: What if I find a bug?**  
-A: Open an issue on GitHub with a simple example that reproduces the problem.
-
----
-
-## 🤝 Contributing
-
-Found a bug? Want to add a driver? Pull requests are welcome!
-
-**Before submitting:**
-- Keep each driver **self-contained** (one file per task)
-- Document public functions in the header
-- Include a simple example showing how to use your changes
-- Follow the coding style (see `.editorconfig`)
-
----
-
-## 📌 Design Principles
-
-1. **Simple**: Clear function names, minimal parameters
-2. **Independent**: Each driver works on its own
-3. **Static**: No dynamic memory allocation
-4. **Portable**: Easy to move to other microcontrollers
-5. **Consistent**: Same style across all drivers
-
----
-
-## 📜 License
-
-MIT License © 2025  
-Free to use for personal, educational, and commercial projects. Just include the license file.
-
----
-
-**Happy embedded coding!**
+Author: Ahmed Amin · [linkedin.com/in/amnlab](https://www.linkedin.com/in/amnlab/)
