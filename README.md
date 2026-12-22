@@ -84,4 +84,4 @@ This example shows the calling pattern; it has not been compiled against the rep
 - [4-Bit-DAC-Driver](https://github.com/amnxlab/4-Bit-DAC-Driver): the DAC driver in the same structure, run on a NUCLEO-F411RE.
 - [ArmAssemblyBasics](https://github.com/amnxlab/ArmAssemblyBasics): ARMv7-M assembly notes and labs.
 
-Author: Ahmed Amin · [linkedin.com/in/amnlab](https://www.linkedin.com/in/amnlab/)
+Author: Ahmed Amin · [linkedin.com/in/amnxlab](https://www.linkedin.com/in/amnxlab/)
